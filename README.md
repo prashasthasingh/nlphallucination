@@ -113,3 +113,12 @@ Additional tests: `python -m unittest test_model test_integration -v`. See `docs
 Executed local research release: 300 attempted questions, 90 primary episodes, 31 policy checkpoints, 109 passing tests. Primary held-out answer accuracy remains 12.5%; robust containment superiority is unproven. Read `docs/EXPERIMENTAL_RESULTS.md` and `docs/COMPLETE_CODE_EXPLANATION.md`.
 
 Set `CHC_V2_CACHE` to the existing external-model cache and `CHC_V2_RESULTS` to `outputs/chc_v2/pilot`; run `python app.py` and open `/chc/propagate`. See the experimental report for exact collection/training commands, provenance and limitations.
+
+## Web UX & Cloud Deployment (Recorded + Model A Verifier)
+
+- **Short-answer ranker (`chc/v2/answer_ranker.py`):** Optional pairwise logistic-regression selector over candidate spans from evidence passages and reasoning traces (reduces raw trace `"yes"/"no"` failure on open HotpotQA questions from `2/16` to `6/16` on recorded baseline traces; toggleable in `/chc/propagate`).
+- **Lightweight Docker deployment:** Use `Dockerfile`, `render.yaml`, and `requirements_deploy.txt` to deploy the Model A Correction Verifier (`/`) and CHC-Propagate Explorer (`/chc/propagate`) without heavy PyTorch/LLM downloads:
+  ```powershell
+  python app.py --host 0.0.0.0 --port 8765
+  ```
+  Supports `/health` readiness checks and dynamic `PORT` binding for Render / Railway / Hugging Face Spaces.

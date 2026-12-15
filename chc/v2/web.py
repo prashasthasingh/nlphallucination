@@ -11,6 +11,27 @@ from pathlib import Path
 from typing import Any
 
 
+def _apply_answer_selection(
+    data: dict[str, Any],
+    question: str,
+    evidence: dict[str, Any],
+    initial_trace: dict[str, Any] | None,
+    raw_answer: str | None,
+    current_trace: dict[str, Any] | None,
+) -> str | None:
+    """Apply optional short-answer selection or evidence fallback over a trace."""
+    mode = data.get("answer_selection")
+    if mode == "ranked":
+        from .answer_ranker import ranked_answer
+
+        return ranked_answer(question, evidence, initial_trace, current_trace)
+    if mode == "fallback" or data.get("evidence_answer_fallback") is True:
+        from .answer_selection import select_answer
+
+        return select_answer(question, evidence, raw_answer)
+    return raw_answer
+
+
 class PropagationService:
     """Serve measured examples and label-free recommendations through one API.
 
@@ -42,6 +63,7 @@ class PropagationService:
                     "episode_id": r["episode_id"],
                     "question": r["question"],
                     "error_type": r["injection"]["type"],
+                    "split": r.get("split", ""),
                 }
                 for r in records[:100]
             ],
@@ -100,18 +122,42 @@ class PropagationService:
             for passage in record["verification_actions"][selected].get("evidence", []):
                 if source_url:
                     passage["url"] = source_url
+            before_out = dict(record["baseline"])
+            after_out = dict(record["singletons"][selected])
+            ev_map = record.get("continuation_evidence") or record.get("evidence") or {}
+            init_trace = (record.get("initial_generation") or {}).get("trace")
+            ref_answer = record.get("reference_answer")
+            from ..metrics import exact_match
+
+            for outcome in (before_out, after_out):
+                raw_ans = outcome.get("answer")
+                sel_ans = _apply_answer_selection(
+                    data,
+                    record["question"],
+                    ev_map,
+                    init_trace,
+                    raw_ans,
+                    (outcome.get("generation") or {}).get("trace"),
+                )
+                outcome["raw_answer"] = raw_ans
+                outcome["answer"] = sel_ans
+                if sel_ans != raw_ans and ref_answer is not None and sel_ans is not None:
+                    outcome["correct"] = exact_match(sel_ans, ref_answer)
             return {
                 "mode": "recorded",
+                "split": record.get("split", ""),
+                "reference_answer": ref_answer,
                 "question": record["question"],
                 "prefix": record["corrupted_prefix"],
                 "pre_state": state.to_dict(),
-                "before": record["baseline"],
-                "after": record["singletons"][selected],
+                "before": before_out,
+                "after": after_out,
                 "selected": selected,
                 "policy": policy,
                 "action": record["verification_actions"][selected],
                 "injection": record["injection"],
                 "evaluation_available": True,
+                "answer_selection": data.get("answer_selection") or "raw",
                 "warning": "Controlled injection; automatic factual proxy labels; uncertain dependency edges; human review pending",
             }
         question = data.get("question", "")
@@ -199,16 +245,15 @@ class PropagationService:
                 )
                 from .propagation import factual_summary
 
-                from .answer_selection import select_answer
-
                 raw_answer = generation["trace"]["final_answer"] if generation["trace"] else None
-                answer = raw_answer
-                if data.get("answer_selection") == "ranked":
-                    from .answer_ranker import ranked_answer
-
-                    answer = ranked_answer(question, evidence, initial["trace"], generation["trace"])
-                elif data.get("evidence_answer_fallback") is True:
-                    answer = select_answer(question, evidence, raw_answer)
+                answer = _apply_answer_selection(
+                    data,
+                    question,
+                    evidence,
+                    initial["trace"],
+                    raw_answer,
+                    generation["trace"],
+                )
                 return {
                     "generation": generation,
                     "raw_answer": raw_answer,

@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: chcv2-hallucination-containment
+    env: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: CHC_V2_RESULTS
+        value: outputs/chc_v2/pilot

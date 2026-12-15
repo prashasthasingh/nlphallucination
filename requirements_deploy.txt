@@ -1,0 +1,7 @@
+# Lightweight dependencies for deploying the web UI (Model A Correction Verifier + CHC-Propagate Explorer).
+# Recorded episodes and saved joblib/json models run without PyTorch or large transformer downloads.
+scikit-learn>=1.3.0
+numpy>=1.24.0
+scipy>=1.10.0
+joblib>=1.3.0
+networkx>=3.0

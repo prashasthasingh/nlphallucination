@@ -17,8 +17,9 @@ if (ROOT/'.chc_deps').exists():sys.path.insert(0,str(ROOT/'.chc_deps'))
 sys.path.insert(0,str(ROOT/'src'))
 from correction_validity import CorrectionValidityModel
 
-PAGE='''<!doctype html><html lang="en"><meta charset="utf-8"><title>Evidence-backed correction verifier</title>
-<style>body{font:17px system-ui;max-width:950px;margin:40px auto;padding:0 20px;background:#101827;color:#edf2fa}h1{font-size:32px}textarea,input{box-sizing:border-box;width:100%;padding:12px;margin:8px 0 22px;background:#1b2940;color:white;border:1px solid #53627c;border-radius:8px}textarea{min-height:110px}button{background:#a9f0cb;border:0;padding:14px 24px;border-radius:8px;font-weight:bold;cursor:pointer}section{background:#1b2940;border-radius:12px;padding:22px;margin:24px 0}p{line-height:1.6}a{color:#a9d5ff}.muted{color:#b8c5d9}pre{white-space:pre-wrap;overflow-wrap:anywhere}label{font-weight:650}</style>
+PAGE='''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Evidence-backed correction verifier</title>
+<style>body{font:17px system-ui;max-width:980px;margin:32px auto;padding:0 20px;background:#0f172a;color:#edf2fa}nav{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}nav a{padding:8px 14px;border-radius:999px;background:#1e293b;border:1px solid #334155;color:#a9d5ff;text-decoration:none;font-size:14px;font-weight:600}nav a.active{background:#175f95;color:#fff;border-color:#38bdf8}h1{font-size:32px;margin-bottom:8px}textarea,input{box-sizing:border-box;width:100%;padding:12px;margin:8px 0 20px;background:#1e293b;color:white;border:1px solid #475569;border-radius:8px}textarea{min-height:110px}button{background:#a9f0cb;color:#0f172a;border:0;padding:13px 24px;border-radius:8px;font-weight:bold;cursor:pointer}section{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:22px;margin:24px 0}p{line-height:1.6}a{color:#a9d5ff}.muted{color:#b8c5d9}pre{white-space:pre-wrap;overflow-wrap:anywhere}label{font-weight:650}</style>
+<nav><a href="/" class="active">Correction Verifier (Model A)</a><a href="/chc/propagate">CHC-Propagate Explorer (Model B)</a><a href="/chc">CHC Research Lab</a></nav>
 <h1>Evidence-backed correction verifier</h1><p class="muted">A trained local model checks evidence support and preservation separately. Supply source text yourself. This application does not search the web or prove factual truth.</p>
 <label for="original">Original claim</label><textarea id="original">The Aster Museum opened in 2001 and is located in Riverford.</textarea>
 <label for="evidence">Source passage</label><textarea id="evidence">The Aster Museum opened in 1998 and is located in Riverford. The Hazel Museum opened in 2005 and is located in Hillcrest.</textarea>
@@ -80,7 +81,10 @@ def main() -> None:
             and selected failure paths. Scores are not independent factual proof.
 
     """
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8765);args=parser.parse_args()
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--host',default=os.environ.get('HOST','127.0.0.1'))
+    parser.add_argument('--port',type=int,default=int(os.environ.get('PORT','8765')))
+    args=parser.parse_args()
     model=CorrectionValidityModel()
     # CHC loads large components only on its first API request. The original
     # correction interface therefore keeps its previous lightweight startup.
@@ -109,13 +113,22 @@ def main() -> None:
                     and selected failure paths. Scores are not independent factual proof.
 
             """
-            if self.path == '/chc/propagate':
+            req_path = urlparse(self.path).path
+            if req_path == '/health':
+                body = json.dumps({'status': 'ok'}).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            if req_path == '/chc/propagate':
                 page = (ROOT/'chc'/'static'/'propagate.html').read_text(encoding='utf-8')
-            elif self.path == '/chc':
+            elif req_path == '/chc':
                 # Static page loading avoids importing PyTorch on a GET request.
                 page = (ROOT/'chc'/'static'/'chc.html').read_text(encoding='utf-8')
-            elif self.path == '/':
-                page = PAGE.replace('<h1>', '<p><a href="/chc">Open CHC research interface</a></p><h1>', 1)
+            elif req_path == '/':
+                page = PAGE
             else:
                 self.send_error(404)
                 return
@@ -137,19 +150,22 @@ def main() -> None:
                     and selected failure paths. Scores are not independent factual proof.
 
             """
-            if self.path not in ('/api/verify','/api/chc','/api/chc-v2'):self.send_error(404);return
+            req_path = urlparse(self.path).path
+            if req_path not in ('/api/verify','/api/chc','/api/chc-v2'):self.send_error(404);return
             origin=self.headers.get('Origin')
-            if origin and origin!=f'http://127.0.0.1:{args.port}':self.send_error(403);return
+            host_header=self.headers.get('Host') or f'{args.host}:{args.port}'
+            if origin and urlparse(origin).netloc not in {host_header,f'127.0.0.1:{args.port}',f'localhost:{args.port}'}:
+                self.send_error(403);return
             try:
                 size=int(self.headers.get('Content-Length','0'))
                 if not 0<size<=200000:raise ValueError('Request size must be between 1 and 200,000 bytes')
                 data=json.loads(self.rfile.read(size))
-                if self.path == '/api/chc-v2':
+                if req_path == '/api/chc-v2':
                     from chc.v2.web import PropagationService
                     if not propagation_services:
                         propagation_services.append(PropagationService(ROOT))
                     result=propagation_services[0].analyze(data)
-                elif self.path == '/api/chc':
+                elif req_path == '/api/chc':
                     from chc.web import CHCService
                     if not isinstance(data, dict):
                         raise ValueError('Expected JSON object')
@@ -163,7 +179,7 @@ def main() -> None:
             except RuntimeError as exc:result={'error':str(exc),'status':'downstream_regeneration_failed'};status=503
             body=json.dumps(result,ensure_ascii=False,allow_nan=False).encode()
             self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Content-Length',str(len(body)));self.end_headers();self.wfile.write(body)
-    print(f'Open http://127.0.0.1:{args.port}',flush=True)
-    ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
+    print(f'Open http://{args.host}:{args.port}',flush=True)
+    ThreadingHTTPServer((args.host,args.port),Handler).serve_forever()
 
 if __name__=='__main__':main()
