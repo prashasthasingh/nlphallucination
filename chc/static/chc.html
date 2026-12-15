@@ -5,18 +5,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CHC Research Lab</title>
   <style>
-    body{font:16px/1.6 system-ui;background:#101827;color:#eef4ff;max-width:1150px;margin:35px auto;padding:20px}
-    h1{font-size:34px}textarea,input,select{box-sizing:border-box;width:100%;padding:12px;background:#1b2940;color:white;border:1px solid #62738d;border-radius:8px;margin:8px 0 20px}
-    textarea{min-height:105px}button{padding:12px 22px;background:#9ce5c4;border:0;border-radius:7px;font-weight:bold;cursor:pointer}
-    section{padding:24px;background:#1b2940;border-radius:12px;margin:24px 0}.muted{color:#bbc9dd}
-    .node{padding:14px;border:1px solid #62738d;border-radius:8px;margin:12px 0}.selected{border:3px solid #9ce5c4}
-    pre{white-space:pre-wrap;overflow-wrap:anywhere}a{color:#a9d5ff}label{font-weight:bold}svg{width:100%;background:#142138;border-radius:8px}
+    body{font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;background:#f4f7fb;color:#132238;max-width:1160px;margin:auto;padding:24px 20px 48px}
+    nav{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
+    nav a{padding:8px 14px;border-radius:999px;background:#ffffff;border:1px solid #dbe4ef;color:#175f95;text-decoration:none;font-size:14px;font-weight:600}
+    nav a.active{background:#175f95;color:#ffffff;border-color:#175f95}
+    h1{font-size:28px;margin:4px 0 6px}textarea,input,select{box-sizing:border-box;width:100%;padding:10px 12px;background:#ffffff;color:#132238;border:1px solid #c7d4e5;border-radius:8px;margin:6px 0 16px;font:inherit}
+    textarea{min-height:105px}button{padding:10px 20px;background:#175f95;color:#ffffff;border:0;border-radius:8px;font-weight:600;cursor:pointer;font:inherit}
+    section{padding:18px 20px;background:#ffffff;border:1px solid #dbe4ef;border-radius:12px;margin:16px 0;box-shadow:0 1px 2px rgba(15,23,42,.04)}.muted{color:#52647a}
+    .node{padding:14px;border:1px solid #dbe4ef;border-radius:8px;margin:12px 0;background:#f8fafd}.selected{border:2.5px solid #175f95}
+    pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8fafd;border:1px solid #dbe4ef;border-radius:8px;padding:12px}a{color:#175f95}label{font-weight:600}svg{width:100%;background:#f8fafd;border:1px solid #dbe4ef;border-radius:10px}
   </style>
 </head>
-<body><p style="padding:12px"><a href="/chc/propagate">Open CHC-Propagate: observable traces and interventions</a></p>
+<body>
+  <nav>
+    <a href="/">Correction Verifier (Model A)</a>
+    <a href="/chc/propagate">CHC-Propagate Explorer (Model B)</a>
+    <a href="/chc" class="active">CHC Research Lab</a>
+  </nav>
   <h1>Causal Hallucination Containment</h1>
   <p class="muted">Controlled intervention research. Textual graph edges and risk scores are predictions, not verified causal facts.</p>
-  <p><a href="/">Original correction interface</a></p>
+  <section>
   <label for="question">Multi-step factual question</label>
   <textarea id="question">Which magazine was started first Arthur's Magazine or First for Women?</textarea>
   <label for="evidence">Evidence (optional; blank searches cached HotpotQA passages)</label>
@@ -34,6 +42,7 @@
   <label for="reference">Reference answer (optional; evaluation only)</label>
   <input id="reference" placeholder="Leave blank for live predictions without ground truth">
   <button id="run">Generate, select, verify, and regenerate</button>
+  </section>
   <div id="result" aria-live="polite"></div>
   <script>
     const el = id => document.getElementById(id);
@@ -57,7 +66,7 @@
       const svg = svgElement('svg', {viewBox:'0 0 900 310', role:'img', 'aria-label':'Uncertain textual dependency graph'});
       const definitions = svgElement('defs', {});
       const marker = svgElement('marker', {id:'arrow', markerWidth:10, markerHeight:10, refX:8, refY:3, orient:'auto'});
-      marker.append(svgElement('path', {d:'M0,0 L0,6 L9,3 z', fill:'#b8cce5'}));
+      marker.append(svgElement('path', {d:'M0,0 L0,6 L9,3 z', fill:'#64748b'}));
       definitions.append(marker); svg.append(definitions);
       const positions = {};
       state.claims.forEach((claim, index) => {
@@ -69,18 +78,18 @@
         svg.append(svgElement('line', {
           x1:source.x+(horizontal?110:0), y1:source.y+(horizontal?0:35),
           x2:target.x-(horizontal?120:0), y2:target.y-(horizontal?0:38),
-          stroke:'#b8cce5','stroke-width':2,'stroke-dasharray':'5 4','marker-end':'url(#arrow)'
+          stroke:'#94a3b8','stroke-width':2,'stroke-dasharray':'5 4','marker-end':'url(#arrow)'
         }));
       }
       for (const claim of state.claims) {
         const position=positions[claim.id], group=svgElement('g',{});
         group.append(svgElement('title',{},claim.text));
         group.append(svgElement('rect',{x:position.x-120,y:position.y-35,width:240,height:70,rx:8,
-          fill:claim.is_final?'#263e60':'#20334e',stroke:selected.includes(claim.id)?'#9ce5c4':'#6d85a4',
-          'stroke-width':selected.includes(claim.id)?4:1}));
-        group.append(svgElement('text',{x:position.x,y:position.y-8,'text-anchor':'middle',fill:'#eef4ff','font-size':14},
+          fill:claim.is_final?'#eef2ff':'#ffffff',stroke:selected.includes(claim.id)?'#175f95':'#94a3b8',
+          'stroke-width':selected.includes(claim.id)?3.5:1.5}));
+        group.append(svgElement('text',{x:position.x,y:position.y-8,'text-anchor':'middle',fill:'#132238','font-size':14,'font-weight':'600'},
           claim.is_final?'Final-answer placeholder':claim.id+' · predicted risk '+claim.risk.toFixed(3)));
-        group.append(svgElement('text',{x:position.x,y:position.y+16,'text-anchor':'middle',fill:'#c4d4e8','font-size':11},
+        group.append(svgElement('text',{x:position.x,y:position.y+16,'text-anchor':'middle',fill:'#52647a','font-size':11},
           claim.text.slice(0,34)+(claim.text.length>34?'…':'')));
         svg.append(group);
       }
